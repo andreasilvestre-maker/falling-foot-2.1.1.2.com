@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🕺 ULTRA RETRO GAME</title>
+
+<style>
+body {
+    margin: 0;
+    background: black;
+    color: #00ffcc;
+    font-family: "Courier New", monospace;
+    text-align: center;
+}
+
+/* CONTAINER */
+#game-container {
+    position: relative;
+    width: 400px;
+    height: 500px;
+    margin: 20px auto;
+    overflow: hidden;
+    border: 4px solid #00ffcc;
+
+    background:
+        radial-gradient(white 1px, transparent 1px),
+        linear-gradient(to bottom, #02020a, #0a0a2a);
+    background-size: 40px 40px, cover;
+}
+
+/* scanline */
+#game-container::after {
+    content: "";
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: repeating-linear-gradient(
+        to bottom,
+        transparent 0px,
+        transparent 2px,
+        rgba(0,0,0,0.3) 3px
+    );
+}
+
+/* skyline pixel */
+.skyline {
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 80px;
+    background:
+        repeating-linear-gradient(
+            to right,
+            #0ff 0px,
+            #0ff 10px,
+            #003 10px,
+            #003 20px
+        );
+}
+
+/* personaggio */
+#character {
+    position: absolute;
+    bottom: 20px;
+    left: 175px;
+    font-size: 40px;
+}
+
+/* oggetti */
+.star, .obstacle, .boss {
+    position: absolute;
+    font-size: 26px;
+}
+
+/* boss gigante */
+.boss {
+    font-size: 60px;
+}
+
+/* HUD */
+#hud {
+    margin-top: 10px;
+}
+
+/* GAME OVER */
+#gameover {
+    position: absolute;
+    top: 40%;
+    width: 100%;
+    font-size: 30px;
+    color: red;
+    display: none;
+    animation: blink 1s infinite;
+}
+
+@keyframes blink {
+    50% { opacity: 0; }
+}
+</style>
+</head>
+
+<body>
+
+<h1>🕺 ULTRA RETRO NIGHT</h1>
+
+<div id="hud">
+Livello: <span id="level">1</span> |
+Vite: <span id="lives">3</span> |
+Score: <span id="score">0</span> |
+Record: <span id="record">0</span>
+</div>
+
+<div id="game-container">
+    <div id="character">🕺</div>
+    <div class="skyline"></div>
+    <div id="gameover">GAME OVER</div>
+</div>
+
+<script>
+let char = document.getElementById("character");
+let container = document.getElementById("game-container");
+
+let levelDisplay = document.getElementById("level");
+let livesDisplay = document.getElementById("lives");
+let scoreDisplay = document.getElementById("score");
+let recordDisplay = document.getElementById("record");
+let gameoverText = document.getElementById("gameover");
+
+let charX = 175;
+let level = 1;
+let lives = 3;
+let score = 0;
+let record = localStorage.getItem("record") || 0;
+
+recordDisplay.innerText = record;
+
+let items = [];
+let gameActive = true;
+
+/* SUONI */
+function beep(freq) {
+    let ctx = new (window.AudioContext || window.webkitAudioContext)();
+    let osc = ctx.createOscillator();
+    osc.type = "square";
+    osc.frequency.value = freq;
+    osc.connect(ctx.destination);
+    osc.start();
+    setTimeout(()=>osc.stop(), 100);
+}
+
+/* movimento */
+document.addEventListener("keydown", (e) => {
+    if (!gameActive) return;
+
+    if (e.key === "ArrowLeft" && charX > 0) charX -= 20;
+    if (e.key === "ArrowRight" && charX < 350) charX += 20;
+
+    char.style.left = charX + "px";
+});
+
+/* crea oggetti */
+function createItem() {
+    if (!gameActive) return;
+
+    const item = document.createElement("div");
+
+    let rand = Math.random();
+
+    let type, emoji;
+
+    if (rand < 0.6) {
+        type = "star";
+        emoji = Math.random() < 0.5 ? "🦶" : "🫓";
+    } else if (rand < 0.9) {
+        type = "obstacle";
+        emoji = ["💀","🔥","⚡"][Math.floor(Math.random()*3)];
+    } else {
+        type = "boss";
+        emoji = "🫓"; // boss piadina gigante
+    }
+
+    item.className = type;
+    item.innerText = emoji;
+
+    item.style.left = Math.random() * 340 + "px";
+    item.style.top = "0px";
+
+    container.appendChild(item);
+
+    items.push({
+        el: item,
+        y: 0,
+        x: parseInt(item.style.left),
+        type: type
+    });
+}
+
+/* update */
+function update() {
+    if (!gameActive) return;
+
+    for (let i = items.length - 1; i >= 0; i--) {
+        let it = items[i];
+
+        it.y += 3 + level * 0.5;
+        it.el.style.top = it.y + "px";
+
+        if (it.y > 430 && it.x > charX - 20 && it.x < charX + 50) {
+
+            if (it.type === "star") {
+                score += 10;
+                level++;
+                beep(800);
+            }
+            else if (it.type === "obstacle") {
+                lives--;
+                beep(200);
+            }
+            else if (it.type === "boss") {
+                score += 50;
+                beep(1200);
+            }
+
+            container.removeChild(it.el);
+            items.splice(i, 1);
+
+            levelDisplay.innerText = level;
+            livesDisplay.innerText = lives;
+            scoreDisplay.innerText = score;
+
+            continue;
+        }
+
+        if (it.y > 500) {
+            container.removeChild(it.el);
+            items.splice(i, 1);
+        }
+    }
+
+    if (lives <= 0) endGame();
+}
+
+/* game over */
+function endGame() {
+    gameActive = false;
+    gameoverText.style.display = "block";
+
+    if (score > record) {
+        localStorage.setItem("record", score);
+    }
+}
+
+/* loop */
+setInterval(createItem, 900);
+setInterval(update, 20);
+</script>
+
+</body>
+</html>
